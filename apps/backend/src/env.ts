@@ -8,3 +8,4 @@ const __dirname = path.dirname(__filename);
 // Load .env relative to the apps/backend directory regardless of execution context
 const envPath = path.resolve(__dirname, '../.env');
 dotenv.config({ path: envPath });
+dotenv.config({ path: path.resolve(__dirname, '../.env.local'), override: true });

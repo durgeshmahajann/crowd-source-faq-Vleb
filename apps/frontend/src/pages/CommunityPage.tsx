@@ -11,6 +11,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useAuthGate } from '../context/AuthModalContext';
 import { useBatch } from '../context/BatchContext';
 import type { Post } from '../types/ui';
+import { idMatches } from '../utils/idMatch';
 
 import CreatePostDialog from '../components/community/CreatePostDialog';
 import { buttonCommunityAsk } from '../styles/style_config';
@@ -29,6 +30,10 @@ export default function CommunityPage() {
   const handleAskQuestion = gate(
     () => setShowCreate(true),
     'Sign in to ask a question in the community.'
+  );
+  const handleMyQuestions = gate(
+    () => setFilter((prev) => (prev === 'my-questions' ? 'all' : 'my-questions')),
+    'Sign in to view your questions.'
   );
   const [posts, setPosts] = useState<Post[]>([]);
   const [total, setTotal] = useState(0);
@@ -72,7 +77,8 @@ export default function CommunityPage() {
     api.get('/community', {
       params: {
         limit: 20,
-        filter,
+        filter: filter === 'my-questions' ? 'all' : filter,
+        authorId: filter === 'my-questions' ? (user?._id || user?.id) : undefined,
         sort,
         batchId: showAllPrograms ? 'all' : activeBatchId,
         ...(reset ? {} : nextCursor ? { cursor: nextCursor } : {}),
@@ -90,7 +96,7 @@ export default function CommunityPage() {
         setLoading(false);
         setLoadingMore(false);
       });
-  }, [filter, sort, nextCursor, showAllPrograms, activeBatchId]);
+  }, [filter, sort, nextCursor, showAllPrograms, activeBatchId, user?._id, user?.id]);
 
   // Thread detail: when a post ID is set, show ThreadDetail instead of the list/dialog
   const handleOpenThread = useCallback((postId: string) => {
@@ -268,6 +274,8 @@ export default function CommunityPage() {
 
   const displayedPosts = filter === 'all'
     ? visible
+    : filter === 'my-questions'
+    ? visible.filter((p) => idMatches(p.author, user?._id || user?.id))
     : visible.filter((p) => p.status === filter);
 
   const answeredCount = posts.filter((p) => p.status === 'answered').length;
@@ -313,6 +321,25 @@ export default function CommunityPage() {
                 <line x1="5" y1="12" x2="19" y2="12"></line>
               </svg>
               <span>Ask a Question</span>
+            </button>
+
+            {/* My Questions button */}
+            <button
+              id="my-questions-btn"
+              onClick={handleMyQuestions}
+              className={`h-9 px-3.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs transition-all ${
+                filter === 'my-questions'
+                  ? 'bg-accent text-white border-accent shadow-sm font-medium'
+                  : 'border-border bg-card text-ink-faint hover:text-ink hover:border-accent/30'
+              }`}
+              aria-label="My Questions"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+              <span className="hidden sm:inline">My Questions</span>
+              <span className="sm:hidden">Mine</span>
             </button>
 
             {/* Sync Content button */}
@@ -381,12 +408,19 @@ export default function CommunityPage() {
               <div className="flex gap-1 p-1 bg-mist rounded-xl w-fit">
                 {[
                   { key: 'all', label: 'All' },
-                  { key: 'unanswered', label: 'Unanswered' },
-                  { key: 'open', label: 'Open' },
+                  { key: 'unanswered', label: 'Open' },
+                  { key: 'answered', label: 'Solved' },
+                  { key: 'my-questions', label: 'My Questions' },
                 ].map(({ key, label }) => (
                   <button
                     key={key}
-                    onClick={() => setFilter(key)}
+                    onClick={() => {
+                      if (key === 'my-questions') {
+                        handleMyQuestions();
+                      } else {
+                        setFilter(key);
+                      }
+                    }}
                     className={`px-4 py-1.5 rounded-lg text-xs font-medium transition-all duration-200
                       ${filter === key ? 'bg-card text-ink shadow-subtle' : 'text-ink-soft hover:text-ink'}`}
                   >

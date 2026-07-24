@@ -4,6 +4,7 @@ import api from '../utils/api';
 // Shape of the user object stored in localStorage and returned from API.
 export interface User {
   _id?: string;
+  id?: string;
   name?: string;
   email?: string;
   role?: string;
@@ -45,6 +46,18 @@ export interface AuthContextValue {
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
+const normalizeUser = (u: any): User | null => {
+  if (!u) return null;
+  const normalized = { ...u };
+  if (normalized.id && !normalized._id) {
+    normalized._id = normalized.id;
+  }
+  if (normalized._id && !normalized.id) {
+    normalized.id = normalized._id;
+  }
+  return normalized;
+};
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // H4: validate the cached user shape before trusting it. A tampered or
   // stale localStorage value would crash the entire app on first render.
@@ -55,16 +68,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const saved = localStorage.getItem('yaksha_user');
       if (!saved) return null;
       const parsed = JSON.parse(saved) as User;
+      const normalized = normalizeUser(parsed);
       if (
-        !parsed ||
-        typeof parsed !== 'object' ||
-        !(typeof parsed._id === 'string' && parsed._id.length > 0) &&
-          !(typeof parsed.email === 'string' && parsed.email.length > 0)
+        !normalized ||
+        typeof normalized !== 'object' ||
+        !(typeof normalized._id === 'string' && normalized._id.length > 0) &&
+          !(typeof normalized.email === 'string' && normalized.email.length > 0)
       ) {
         localStorage.removeItem('yaksha_user');
         return null;
       }
-      return parsed;
+      return normalized;
     } catch {
       return null;
     }
@@ -80,7 +94,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } else {
       api
         .get('/auth/me', { signal: ctrl.signal })
-        .then((res) => setUser(res.data.user as User))
+        .then((res) => {
+          const norm = normalizeUser(res.data.user);
+          if (norm) {
+            localStorage.setItem('yaksha_user', JSON.stringify(norm));
+            setUser(norm);
+          }
+        })
         .catch((err) => {
           // axios.isCancel / DOMException 'AbortError' = unmount, expected.
           if (err?.name === 'CanceledError' || err?.name === 'AbortError') return;
@@ -103,7 +123,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           setLoading(true);
           api
             .get('/auth/me', { signal: ctrl.signal })
-            .then((res) => setUser(res.data.user as User))
+            .then((res) => {
+              const norm = normalizeUser(res.data.user);
+              if (norm) {
+                localStorage.setItem('yaksha_user', JSON.stringify(norm));
+                setUser(norm);
+              }
+            })
             .catch((err) => {
               if (err?.name === 'CanceledError' || err?.name === 'AbortError') return;
               localStorage.removeItem('yaksha_token');
@@ -136,11 +162,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const login = async (email: string, password: string): Promise<User> => {
     const res = await api.post('/auth/login', { email, password });
     const { token, refreshToken, user: loggedInUser } = res.data as { token: string; refreshToken: string; user: User };
+    const norm = normalizeUser(loggedInUser)!;
     localStorage.setItem('yaksha_token', token);
     localStorage.setItem('yaksha_refresh_token', refreshToken);
-    localStorage.setItem('yaksha_user', JSON.stringify(loggedInUser));
-    setUser(loggedInUser);
-    return loggedInUser;
+    localStorage.setItem('yaksha_user', JSON.stringify(norm));
+    setUser(norm);
+    return norm;
   };
 
   const register = async (name: string, email: string, password: string, inviteToken?: string): Promise<User> => {
@@ -150,11 +177,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const url = inviteToken ? `/auth/register?token=${encodeURIComponent(inviteToken)}` : '/auth/register';
     const res = await api.post(url, { name, email, password });
     const { token, refreshToken, user: registeredUser } = res.data as { token: string; refreshToken: string; user: User };
+    const norm = normalizeUser(registeredUser)!;
     localStorage.setItem('yaksha_token', token);
     localStorage.setItem('yaksha_refresh_token', refreshToken);
-    localStorage.setItem('yaksha_user', JSON.stringify(registeredUser));
-    setUser(registeredUser);
-    return registeredUser;
+    localStorage.setItem('yaksha_user', JSON.stringify(norm));
+    setUser(norm);
+    return norm;
   };
 
   const logout = (): void => {
@@ -181,8 +209,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // info in the existing /api/log endpoint instead (api.ts interceptor
       // already sends a structured log there for every request).
       if (!updatedUser) return;
-      localStorage.setItem('yaksha_user', JSON.stringify(updatedUser));
-      setUser(updatedUser);
+      const norm = normalizeUser(updatedUser)!;
+      localStorage.setItem('yaksha_user', JSON.stringify(norm));
+      setUser(norm);
     } catch {
       // Surface handled inside api.ts interceptor; user state stays as-is.
     }

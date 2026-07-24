@@ -33,12 +33,17 @@ export const getAllPosts = async (req: Request, res: Response): Promise<void> =>
     const filter = (req.query.filter as string) || 'all';
     const sortParam = (req.query.sort as string) || 'newest';
     const search = (req.query.search as string)?.trim() || '';
+    const authorId = (req.query.authorId as string) || '';
 
     // Build query filter
     const query: Record<string, unknown> = { isHidden: { $ne: true } };
     if (filter === 'unanswered') query.status = 'unanswered';
     else if (filter === 'answered') query.status = 'answered';
     // 'all' → no status filter
+
+    if (authorId && mongoose.Types.ObjectId.isValid(authorId)) {
+      query.author = new mongoose.Types.ObjectId(authorId);
+    }
 
     // Text search on title
     if (search.length >= 2) {
